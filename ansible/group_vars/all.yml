@@ -1,0 +1,46 @@
+################################################################################
+# group_vars/all.yml
+# Variables shared across all Ansible playbooks.
+# Sensitive values should be stored in Ansible Vault in production.
+################################################################################
+
+# ── Velociraptor release ──────────────────────────────────────────────────────
+# NOTE: For some releases the GitHub tag (used in the URL path) differs from
+# the version string embedded in the binary filename. Set both explicitly.
+
+# The GitHub release tag — appears in the download URL path
+velociraptor_release_tag: "v0.76"
+
+# The version string embedded in the binary filename
+velociraptor_version: "v0.76.1"
+
+# GitHub release base URL
+velociraptor_release_base: "https://github.com/Velocidex/velociraptor/releases/download"
+
+# Binary filenames for each platform
+velociraptor_linux_binary: "velociraptor-{{ velociraptor_version }}-linux-amd64"
+velociraptor_windows_binary: "velociraptor-{{ velociraptor_version }}-windows-amd64.exe"
+velociraptor_windows_msi: "velociraptor-{{ velociraptor_version }}-windows-amd64.msi"
+
+# ── Server paths ─────────────────────────────────────────────────────────────
+velociraptor_install_dir: "/opt/velociraptor"
+velociraptor_config_dir: "/etc/velociraptor"
+velociraptor_data_dir: "/var/lib/velociraptor"
+velociraptor_log_dir: "/var/log/velociraptor"
+velociraptor_server_config: "{{ velociraptor_config_dir }}/server.config.yaml"
+velociraptor_client_config: "{{ velociraptor_config_dir }}/client.config.yaml"
+
+# ── Service ports ─────────────────────────────────────────────────────────────
+velociraptor_frontend_port: 8000
+velociraptor_gui_port: 8889
+
+# ── Admin GUI credentials ─────────────────────────────────────────────────────
+# Override these with Ansible Vault encrypted values in production.
+velociraptor_gui_username: "admin"
+velociraptor_gui_password: "Velo@Admin2024!"      # CHANGE THIS
+
+# ── Windows client paths ──────────────────────────────────────────────────────
+velociraptor_win_install_dir: 'C:\Program Files\Velociraptor'
+velociraptor_win_config_dir: 'C:\Program Files\Velociraptor'
+velociraptor_win_binary: 'C:\Program Files\Velociraptor\velociraptor.exe'
+velociraptor_win_service_name: "Velociraptor"

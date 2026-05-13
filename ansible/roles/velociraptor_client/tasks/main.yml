@@ -1,0 +1,127 @@
+################################################################################
+# roles/velociraptor_client/tasks/main.yml
+#
+# All tasks for deploying the Velociraptor client on a Windows Server VM.
+# Uses ansible.windows and community.windows collections.
+################################################################################
+
+---
+# ── 1. Create install directory ───────────────────────────────────────────────
+
+- name: Create Velociraptor install directory
+  ansible.windows.win_file:
+    path: "{{ win_install_dir }}"
+    state: directory
+
+# ── 2. Download Velociraptor Windows binary ───────────────────────────────────
+
+- name: Download Velociraptor Windows binary ({{ velociraptor_version }})
+  ansible.windows.win_get_url:
+    url: "{{ win_binary_url }}"
+    dest: "{{ win_binary }}"
+    timeout: 180
+  register: binary_dl
+  retries: 3
+  delay: 10
+  until: binary_dl is succeeded
+
+# ── 3. Copy client configuration ─────────────────────────────────────────────
+
+- name: Upload client configuration to Windows VM
+  ansible.windows.win_copy:
+    src: "{{ local_client_config }}"
+    dest: "{{ win_config }}"
+
+# ── 4. Install Velociraptor as a Windows Service ──────────────────────────────
+#
+# The Velociraptor binary can register itself as a Windows service using the
+# "service install" sub-command. It reads the config to determine the service
+# name and parameters.
+
+- name: Check if Velociraptor service already exists
+  ansible.windows.win_service:
+    name: "{{ velociraptor_win_service_name }}"
+  register: svc_check
+  failed_when: false
+
+- name: Install Velociraptor Windows service
+  ansible.windows.win_command: >
+    "{{ win_binary }}"
+    --config "{{ win_config }}"
+    service install
+  when: svc_check.state is not defined or svc_check.state == "absent"
+  register: svc_install
+
+# Alternative: use the MSI if you prefer the official installer package.
+# To use the MSI, comment out the two tasks above and uncomment these:
+#
+# - name: Download Velociraptor MSI installer
+#   ansible.windows.win_get_url:
+#     url: "{{ velociraptor_release_base }}/{{ velociraptor_version }}/{{ velociraptor_windows_msi }}"
+#     dest: 'C:\Temp\velociraptor.msi'
+#     timeout: 180
+#
+# - name: Install Velociraptor via MSI
+#   ansible.windows.win_package:
+#     path: 'C:\Temp\velociraptor.msi'
+#     state: present
+#     arguments: '/quiet'
+
+# ── 5. Inject client config into service registry ─────────────────────────────
+#
+# When installed via "service install", Velociraptor stores the config path in
+# the registry. We confirm/set it here to make sure the service uses our config.
+
+- name: Set Velociraptor service config path in registry
+  ansible.windows.win_regedit:
+    path: 'HKLM:\SYSTEM\CurrentControlSet\Services\Velociraptor'
+    name: ImagePath
+    data: '"{{ win_binary }}" --config "{{ win_config }}" service run'
+    type: string
+
+# ── 6. Configure service recovery options ─────────────────────────────────────
+
+- name: Configure service to restart automatically on failure
+  ansible.windows.win_command: >
+    sc.exe failure "{{ velociraptor_win_service_name }}"
+    reset= 86400
+    actions= restart/5000/restart/10000/restart/30000
+
+# ── 7. Start and enable the service ──────────────────────────────────────────
+
+- name: Ensure Velociraptor service is started and set to auto-start
+  ansible.windows.win_service:
+    name: "{{ velociraptor_win_service_name }}"
+    start_mode: auto
+    state: started
+
+# ── 8. Windows Firewall — allow outbound to Velociraptor Frontend ─────────────
+
+- name: Allow outbound traffic to Velociraptor Frontend (port 8000)
+  community.windows.win_firewall_rule:
+    name: "Velociraptor Client Outbound"
+    localport: any
+    remoteport: "{{ velociraptor_frontend_port }}"
+    action: allow
+    direction: out
+    protocol: tcp
+    state: present
+    enabled: true
+
+# ── 9. Validate service state ─────────────────────────────────────────────────
+
+- name: Wait for Velociraptor service to reach running state (up to 60 s)
+  ansible.windows.win_service:
+    name: "{{ velociraptor_win_service_name }}"
+  register: svc_status
+  until: svc_status.state == "running"
+  retries: 12
+  delay: 5
+
+- name: Write deployment marker file
+  ansible.windows.win_copy:
+    content: |
+      Velociraptor {{ velociraptor_version }} installed by Ansible
+      Date: {{ ansible_date_time.iso8601 }}
+      Config: {{ win_config }}
+    dest: '{{ win_install_dir }}\DEPLOYMENT_INFO.txt'

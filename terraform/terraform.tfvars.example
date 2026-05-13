@@ -1,0 +1,41 @@
+################################################################################
+# terraform.tfvars.example
+#
+# Copy to terraform.tfvars and fill in your values.
+# terraform.tfvars is git-ignored — never commit it.
+################################################################################
+
+# ── General ───────────────────────────────────────────────────────────────────
+project_name = "velo"
+environment  = "dev"        # dev | staging | prod
+location     = "East US"
+
+extra_tags = {
+  Owner      = "security-team"
+  CostCenter = "12345"
+}
+
+# ── Networking ────────────────────────────────────────────────────────────────
+vnet_cidr   = "10.10.0.0/16"
+subnet_cidr = "10.10.1.0/24"
+
+# Set to your public IP: curl ifconfig.me
+admin_source_ip  = "YOUR_IP/32"
+client_source_ip = "0.0.0.0/0"
+
+# Velociraptor ports (defaults match the official docs)
+velociraptor_frontend_port = 8000
+velociraptor_gui_port      = 8889
+
+# ── Linux Server VM ───────────────────────────────────────────────────────────
+server_vm_size       = "Standard_D2s_v3"   # 2 vCPU / 8 GB RAM — up to ~1000 clients
+server_disk_size_gb  = 64
+linux_admin_username = "azureadmin"
+ssh_public_key_path  = "~/.ssh/id_rsa.pub"
+ssh_private_key_path = "~/.ssh/id_rsa"
+
+# ── Windows Client VM ─────────────────────────────────────────────────────────
+client_vm_size         = "Standard_D2s_v3"
+client_disk_size_gb    = 128
+windows_admin_username = "azureadmin"
+windows_admin_password = "Str0ngP@ssw0rd!2024"   # ← Change this!

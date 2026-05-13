@@ -1,0 +1,273 @@
+################################################################################
+# roles/velociraptor_server/tasks/main.yml
+#
+# All tasks for installing & configuring the Velociraptor server on Ubuntu.
+################################################################################
+
+---
+# ── 1. System dependencies ────────────────────────────────────────────────────
+
+- name: Install required system packages
+  ansible.builtin.apt:
+    name:
+      - wget
+      - curl
+      - unzip
+      - python3
+      - python3-pip
+      - openssl
+      - net-tools
+    state: present
+
+# ── 2. Directory structure ────────────────────────────────────────────────────
+
+- name: Create setup working directory
+  ansible.builtin.file:
+    path: "{{ setup_dir }}"
+    state: directory
+    mode: "0700"
+
+- name: Create Velociraptor directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+  loop:
+    - "{{ velociraptor_install_dir }}"
+    - "{{ velociraptor_config_dir }}"
+    - "{{ velociraptor_data_dir }}"
+    - "{{ velociraptor_log_dir }}"
+
+# ── 3. Download Velociraptor binary ───────────────────────────────────────────
+
+- name: Download Velociraptor Linux binary ({{ velociraptor_version }})
+  ansible.builtin.get_url:
+    url: "{{ velociraptor_release_base }}/{{ velociraptor_release_tag }}/{{ velociraptor_linux_binary }}"
+    dest: "{{ setup_dir }}/velociraptor"
+    mode: "0755"
+    timeout: 120
+  register: binary_download
+  retries: 3
+  delay: 10
+  until: binary_download is succeeded
+
+- name: Copy binary to install directory
+  ansible.builtin.copy:
+    src: "{{ setup_dir }}/velociraptor"
+    dest: "{{ velociraptor_install_dir }}/velociraptor"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0755"
+
+# ── 4. Generate server configuration ─────────────────────────────────────────
+#
+# velociraptor config generate (without -i) outputs a fully auto-generated
+# YAML config to stdout. We capture it, then patch the bind addresses and
+# add the admin user non-interactively.
+
+- name: Generate default Velociraptor server configuration
+  ansible.builtin.command:
+    cmd: >
+      {{ velociraptor_install_dir }}/velociraptor
+      config generate
+      --merge '{"Client":{"server_urls":["https://{{ server_public_ip }}:{{ velociraptor_frontend_port }}/"]},"Frontend":{"bind_address":"0.0.0.0","bind_port":{{ velociraptor_frontend_port }},"hostname":"{{ server_public_ip }}"},"GUI":{"bind_address":"0.0.0.0","bind_port":{{ velociraptor_gui_port }}},"Datastore":{"location":"{{ velociraptor_data_dir }}","filestore_directory":"{{ velociraptor_data_dir }}"},"Logging":{"output_directory":"{{ velociraptor_log_dir }}","separate_logs_per_component":true}}'
+  register: config_generate
+  changed_when: true
+
+- name: Write server configuration file
+  ansible.builtin.copy:
+    content: "{{ config_generate.stdout }}"
+    dest: "{{ server_config_path }}"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Copy server config to permanent location
+  ansible.builtin.copy:
+    src: "{{ server_config_path }}"
+    dest: "{{ velociraptor_server_config }}"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0600"
+
+# ── 5. Add admin GUI user ─────────────────────────────────────────────────────
+
+- name: Create Velociraptor admin GUI user
+  ansible.builtin.command:
+    cmd: >
+      {{ velociraptor_install_dir }}/velociraptor
+      --config {{ velociraptor_server_config }}
+      user add
+      --role administrator
+      {{ velociraptor_gui_username }}
+      {{ velociraptor_gui_password }}
+  register: user_add
+  changed_when: true
+  no_log: true     # suppress password from logs
+
+# ── 6. Build Debian package ───────────────────────────────────────────────────
+
+- name: Create output directory for Debian package
+  ansible.builtin.file:
+    path: "{{ setup_dir }}/deb_output"
+    state: directory
+    mode: "0700"
+
+# --output expects a DIRECTORY — Velociraptor names the .deb file itself
+# e.g. velociraptor-server-0.76.1.amd64.deb inside that directory
+- name: Build Velociraptor Debian server package
+  ansible.builtin.command:
+    cmd: >
+      {{ velociraptor_install_dir }}/velociraptor
+      --config {{ velociraptor_server_config }}
+      debian server
+      --output {{ setup_dir }}/deb_output
+    chdir: "{{ setup_dir }}"
+  register: deb_build
+  changed_when: true
+
+- name: Find the generated .deb file
+  ansible.builtin.find:
+    paths: "{{ setup_dir }}/deb_output"
+    patterns: "*.deb"
+  register: deb_find
+
+- name: Fail if no .deb was produced
+  ansible.builtin.fail:
+    msg: "No .deb found in {{ setup_dir }}/deb_output — check the build step."
+  when: deb_find.files | length == 0
+
+# ── 7. Install the Debian package ────────────────────────────────────────────
+
+- name: Install Velociraptor Debian server package
+  ansible.builtin.apt:
+    deb: "{{ deb_find.files[0].path }}"
+    state: present
+  register: deb_install
+
+# ── 8. Fix ownership so the velociraptor service user can read the config ─────
+#
+# The .deb package creates a 'velociraptor' system user to run the service.
+# The config was written as root:root 0600 earlier — the service user cannot
+# read it, causing an immediate crash-loop. We fix ownership here, after the
+# deb has created the user, before we ever try to start the service.
+
+- name: Set ownership of server config for velociraptor service user
+  ansible.builtin.file:
+    path: "{{ velociraptor_server_config }}"
+    owner: velociraptor
+    group: velociraptor
+    mode: "0600"
+
+- name: Set ownership of data directory for velociraptor service user
+  ansible.builtin.file:
+    path: "{{ velociraptor_data_dir }}"
+    owner: velociraptor
+    group: velociraptor
+    mode: "0750"
+    recurse: true
+
+- name: Set ownership of log directory for velociraptor service user
+  ansible.builtin.file:
+    path: "{{ velociraptor_log_dir }}"
+    owner: velociraptor
+    group: velociraptor
+    mode: "0750"
+    recurse: true
+
+# ── 9. UFW firewall rules (before service start so ports are open) ──────────────────────
+
+- name: Allow Velociraptor Frontend port through UFW
+  community.general.ufw:
+    rule: allow
+    port: "{{ velociraptor_frontend_port }}"
+    proto: tcp
+  ignore_errors: true   # UFW may not be installed in all images
+
+- name: Allow Velociraptor GUI port through UFW
+  community.general.ufw:
+    rule: allow
+    port: "{{ velociraptor_gui_port }}"
+    proto: tcp
+  ignore_errors: true
+
+# ── 10. Export client configuration ───────────────────────────────────────────────
+#
+# Export the client config BEFORE starting the service so deploy_client.yml
+# always gets its config regardless of how long the service takes to start.
+# The config is derived from the server.config.yaml on disk — no running
+# service is required.
+
+- name: Extract client configuration from server config
+  ansible.builtin.command:
+    cmd: >
+      {{ velociraptor_install_dir }}/velociraptor
+      --config {{ velociraptor_server_config }}
+      config client
+  register: client_config_output
+  changed_when: false
+
+- name: Write client configuration file on server
+  ansible.builtin.copy:
+    content: "{{ client_config_output.stdout }}"
+    dest: "{{ velociraptor_client_config }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Fetch client config to Ansible controller (for Windows deployment)
+  ansible.builtin.fetch:
+    src: "{{ velociraptor_client_config }}"
+    dest: "/tmp/velociraptor_client.config.yaml"
+    flat: true
+
+# ── 11. Enable & start the systemd service ────────────────────────────────────────────────
+
+- name: Enable and start velociraptor_server service
+  ansible.builtin.systemd:
+    name: velociraptor_server
+    enabled: true
+    state: started
+    daemon_reload: true
+
+# ── 12. Wait for the GUI port to respond ───────────────────────────────────────────────
+#
+# Polling the systemd ActiveState is unreliable when RestartUSec is long
+# (the .deb unit sets Restart=always / RestartUSec=2min, so after the first
+# crash the service sits in "activating/auto-restart" for 2 full minutes
+# before systemd retries — long after a 60s Ansible wait times out).
+#
+# Waiting for the TCP port to accept connections is the ground truth:
+# if port 8889 answers, Velociraptor is genuinely up regardless of what
+# systemd reports at that instant. Timeout=300s covers the 2min restart delay
+# plus startup time.
+
+- name: Wait for Velociraptor GUI port {{ velociraptor_gui_port }} to accept connections (up to 5 min)
+  ansible.builtin.wait_for:
+    host: "127.0.0.1"
+    port: "{{ velociraptor_gui_port }}"
+    state: started
+    timeout: 300
+    delay: 10
+  register: gui_port_wait
+
+# ── 13. Capture journal on failure (self-diagnosing) ───────────────────────────────────────
+
+- name: Capture journal logs if GUI port did not come up
+  ansible.builtin.command:
+    cmd: journalctl -u velociraptor_server --no-pager -n 80
+  register: journal_output
+  changed_when: false
+  failed_when: false
+  when: gui_port_wait is failed
+
+- name: Print journal logs
+  ansible.builtin.debug:
+    msg: "{{ journal_output.stdout_lines }}"
+  when:
+    - gui_port_wait is failed
+    - journal_output is defined

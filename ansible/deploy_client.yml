@@ -1,0 +1,77 @@
+################################################################################
+# deploy_client.yml
+#
+# Ansible Playbook — Velociraptor CLIENT (Windows Server 2022)
+#
+# Prerequisites:
+#   - deploy_server.yml must have run successfully first — it produces the
+#     client config at /tmp/velociraptor_client.config.yaml on the controller.
+#   - WinRM HTTPS must be enabled (handled by the Terraform extension).
+#
+# Steps performed:
+#   1. Verify the client config exists on the Ansible controller
+#   2. Create install directory on Windows VM
+#   3. Download Velociraptor Windows binary from GitHub
+#   4. Copy the client configuration to the Windows VM
+#   5. Install Velociraptor as a Windows service using the binary directly
+#   6. Start and enable the Windows service
+#   7. Open Windows Firewall for outbound port 8000 (to server)
+#   8. Verify the service is running
+################################################################################
+
+---
+- name: Deploy Velociraptor Client (Windows)
+  hosts: velociraptor_clients
+  gather_facts: true
+
+  vars:
+    # Path to client config on the Ansible controller (produced by server play)
+    local_client_config: "/tmp/velociraptor_client.config.yaml"
+
+    # Remote paths on the Windows VM
+    win_install_dir: 'C:\Program Files\Velociraptor'
+    win_binary: 'C:\Program Files\Velociraptor\velociraptor.exe'
+    win_config: 'C:\Program Files\Velociraptor\client.config.yaml'
+
+    # Download URL for Windows binary
+    win_binary_url: "{{ velociraptor_release_base }}/{{ velociraptor_release_tag }}/{{ velociraptor_windows_binary }}"
+
+  pre_tasks:
+    - name: Confirm client config exists on Ansible controller
+      ansible.builtin.stat:
+        path: "{{ local_client_config }}"
+      register: client_config_stat
+      delegate_to: localhost
+      become: false
+
+    - name: Fail if client config is missing (run deploy_server.yml first)
+      ansible.builtin.fail:
+        msg: >
+          Client config not found at {{ local_client_config }}.
+          Please run 'ansible-playbook deploy_server.yml' first.
+      when: not client_config_stat.stat.exists
+
+  roles:
+    - role: velociraptor_client
+
+  post_tasks:
+    - name: Verify Velociraptor service is running
+      ansible.windows.win_service:
+        name: "{{ velociraptor_win_service_name }}"
+      register: svc_info
+
+    - name: Print client deployment summary
+      ansible.builtin.debug:
+        msg:
+          - "============================================"
+          - "  Velociraptor Client Deployed Successfully"
+          - "============================================"
+          - "  Host        : {{ inventory_hostname }}"
+          - "  Service     : {{ velociraptor_win_service_name }}"
+          - "  State       : {{ svc_info.state }}"
+          - "  Binary      : {{ win_binary }}"
+          - "  Config      : {{ win_config }}"
+          - "============================================"
+          - "  Check in Velociraptor GUI:"
+          - "  Click the magnifying-glass icon → 'Show All'"
+          - "============================================"

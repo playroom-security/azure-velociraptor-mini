@@ -1,0 +1,64 @@
+################################################################################
+# deploy_server.yml
+#
+# Ansible Playbook — Velociraptor SERVER (Linux / Ubuntu 22.04)
+#
+# Steps performed:
+#   1.  Install system dependencies
+#   2.  Download the Velociraptor Linux binary from GitHub
+#   3.  Generate the server configuration non-interactively
+#   4.  Create directory structure & fix permissions for service user
+#   5.  Create a Debian installation package
+#   6.  Install the package (registers a systemd service)
+#   7.  Add the initial admin GUI user
+#   8.  Fix file ownership for the velociraptor service user
+#   9.  Open UFW firewall rules
+#   10. Export the client configuration (runs before service start so
+#       deploy_client.yml always has its config regardless of service timing)
+#   11. Start and enable the velociraptor_server service
+#   12. Wait for GUI port to respond (up to 5 min — covers the 2min
+#       RestartUSec delay baked into the .deb systemd unit)
+#   13. Print deployment summary
+################################################################################
+
+---
+- name: Deploy Velociraptor Server
+  hosts: velociraptor_server
+  become: true
+  gather_facts: true
+
+  vars:
+    # Resolved public IP of this server (used in generated config)
+    server_public_ip: "{{ ansible_host }}"
+
+    # Working directory for setup artefacts
+    setup_dir: "/tmp/velociraptor_setup"
+
+    # Path to generated config before it moves to its permanent location
+    server_config_path: "{{ setup_dir }}/server.config.yaml"
+
+  pre_tasks:
+    - name: Ensure apt cache is up to date
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+
+  roles:
+    - role: velociraptor_server
+
+  post_tasks:
+    - name: Print deployment summary
+      ansible.builtin.debug:
+        msg:
+          - "============================================"
+          - "  Velociraptor Server Deployed Successfully"
+          - "============================================"
+          - "  GUI URL   : https://{{ server_public_ip }}:{{ velociraptor_gui_port }}"
+          - "  Frontend  : https://{{ server_public_ip }}:{{ velociraptor_frontend_port }}"
+          - "  GUI Login : {{ velociraptor_gui_username }} / <your password>"
+          - "  Service   : systemctl status velociraptor_server"
+          - "  Logs      : journalctl -u velociraptor_server -f"
+          - "============================================"
+          - "  Client config saved to: /tmp/velociraptor_client.config.yaml"
+          - "  Run deploy_client.yml next to enrol the Windows VM."
+          - "============================================"
