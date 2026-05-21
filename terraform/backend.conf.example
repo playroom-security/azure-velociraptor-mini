@@ -1,0 +1,19 @@
+################################################################################
+# backend.conf.example
+#
+# Copy to backend.conf and populate from bootstrap outputs:
+#   cd terraform/bootstrap
+#   terraform output -raw backend_conf > ../backend.conf
+#
+# Then initialize the main configuration with the remote backend:
+#   cd ..
+#   terraform init -backend-config=backend.conf
+#
+# IMPORTANT: backend.conf is git-ignored — never commit it.
+#            It contains resource names that are environment-specific.
+################################################################################
+
+resource_group_name  = "rg-tfstate-velo-XXXXXX"    # from: terraform output resource_group_name
+storage_account_name = "stvelotfstateXXXXXX"         # from: terraform output storage_account_name
+container_name       = "tfstate"
+key                  = "velociraptor/terraform.tfstate"

@@ -81,10 +81,15 @@ az account set --subscription "<YOUR_SUBSCRIPTION_ID>"
 velociraptor-azure/
 ├── README.md
 ├── terraform/
+│   ├── bootstrap/                   # One-time state backend provisioning (run first)
+│   │   ├── main.tf                  # Creates RG + Storage Account for remote state
+│   │   ├── variables.tf
+│   │   └── outputs.tf
 │   ├── main.tf                      # Azure resources (VMs, VNet, NSGs, PIPs)
 │   ├── variables.tf                 # Input variable definitions
 │   ├── outputs.tf                   # Output values (IPs, URLs, SSH commands)
 │   ├── terraform.tfvars.example     # Example variable values — copy & rename
+│   ├── backend.conf.example         # Remote backend config template — copy & rename
 │   └── templates/
 │       └── inventory.tftpl          # Ansible inventory template (auto-generated)
 │
@@ -108,6 +113,35 @@ velociraptor-azure/
 
 ## Deployment Steps
 
+### 0 — Bootstrap the remote state backend (once per subscription)
+
+Terraform state must live in Azure Blob Storage before any shared or production
+work begins. The `bootstrap` module creates the required Storage Account using
+**local state** — it only manages three durable resources and rarely needs to
+change.
+
+```bash
+cd terraform/bootstrap
+terraform init
+terraform apply
+
+# Write the backend config for the main deployment
+terraform output -raw backend_conf > ../backend.conf
+```
+
+Then return to the main `terraform/` directory and re-initialize with the remote
+backend:
+
+```bash
+cd ..
+terraform init -backend-config=backend.conf
+```
+
+> `backend.conf` is git-ignored. Keep it alongside your `terraform.tfvars`.
+> The bootstrap's own local state (`bootstrap/terraform.tfstate`) should be
+> stored somewhere safe (e.g. committed separately or backed up) since it tracks
+> the Storage Account that holds everything else.
+
 ### 1 — Configure Terraform variables
 
 ```bash
@@ -128,7 +162,10 @@ ssh_private_key_path      = "~/.ssh/id_rsa"
 ### 2 — Provision Azure infrastructure
 
 ```bash
-terraform init
+# If you completed Step 0, the backend is already initialised.
+# Re-run init only when switching workspaces or after a provider upgrade:
+terraform init -backend-config=backend.conf
+
 terraform plan -out=tfplan
 terraform apply tfplan
 ```
@@ -239,8 +276,7 @@ for short-term / lab use only. For production:
 - [ ] Set `admin_source_ip` to your actual admin CIDR (not `0.0.0.0/0`)
 - [ ] Use Azure Key Vault for secrets instead of `terraform.tfvars`
 - [ ] Enable Azure Defender for Servers
-- [ ] Store Terraform state in Azure Blob Storage (remote backend)
-- [ ] Encrypt `ansible/group_vars/all.yml` secrets with Ansible Vault
+- [x] Store Terraform state in Azure Blob Storage (remote backend — see Step 0)
 - [ ] Remove RDP rule from `nsg-client` after initial setup
 - [ ] Enable Azure Monitor / Log Analytics for the VMs
 - [ ] Rotate the Velociraptor server config certificates periodically

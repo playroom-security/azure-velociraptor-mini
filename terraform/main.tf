@@ -35,13 +35,12 @@ terraform {
     }
   }
 
-  # Recommended for team use — uncomment and fill in your storage details:
-  # backend "azurerm" {
-  #   resource_group_name  = "rg-terraform-state"
-  #   storage_account_name = "stterraformstate"
-  #   container_name       = "tfstate"
-  #   key                  = "velociraptor/terraform.tfstate"
-  # }
+  # Remote state backend — bootstrap the storage account first:
+  #   cd terraform/bootstrap && terraform init && terraform apply
+  #   terraform output -raw backend_conf > ../backend.conf
+  # Then initialise with:
+  #   cd .. && terraform init -backend-config=backend.conf
+  backend "azurerm" {}
 }
 
 provider "azurerm" {

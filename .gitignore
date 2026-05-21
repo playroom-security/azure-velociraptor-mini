@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Terraform
 terraform/.terraform/
 terraform/*.tfplan
@@ -24,3 +25,33 @@ id_rsa.pub
 # OS artefacts
 .DS_Store
 Thumbs.db
+=======
+# Terraform — never commit state, credentials, or generated files
+**/.terraform/
+**/.terraform.lock.hcl
+*.tfstate
+*.tfstate.backup
+*.tfplan
+tfplan
+terraform.tfvars
+backend.conf
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Ansible — never commit generated inventory or vault passwords
+ansible/inventory.ini
+.vault_pass
+*.retry
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+>>>>>>> Add remote Terraform state backend with bootstrap module
