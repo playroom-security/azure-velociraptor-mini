@@ -72,3 +72,43 @@ variable "velociraptor_gui_port" {
   type        = number
   default     = 8889
 }
+
+variable "load_balancer_enabled" {
+  description = "Create an Azure Standard Load Balancer for Velociraptor GUI and frontend traffic."
+  type        = bool
+  default     = false
+}
+
+variable "application_gateway_enabled" {
+  description = "Create an Azure Application Gateway for TLS termination and routing."
+  type        = bool
+  default     = false
+}
+
+variable "application_gateway_subnet_cidr" {
+  description = "CIDR range for the Application Gateway subnet."
+  type        = string
+  default     = "10.10.2.0/24"
+}
+
+variable "application_gateway_certificate_name" {
+  description = "Name used for the SSL certificate on the Application Gateway."
+  type        = string
+  default     = "velociraptor-server-cert"
+}
+
+variable "application_gateway_certificate_pfx_base64" {
+  description = <<-EOT
+    Base64-encoded PFX certificate data used by Application Gateway for TLS termination.
+    Provide this when Application Gateway is enabled.
+  EOT
+  type        = string
+  default     = ""
+}
+
+variable "application_gateway_certificate_password" {
+  description = "Password for the base64-encoded PFX certificate used by Application Gateway."
+  type        = string
+  sensitive   = true
+  default     = ""
+}

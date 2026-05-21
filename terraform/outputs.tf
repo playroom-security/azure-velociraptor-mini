@@ -24,6 +24,16 @@ output "server_public_ip" {
   value       = module.networking.server_public_ip
 }
 
+output "server_agw_public_ip" {
+  description = "Public IP of the Application Gateway used for TLS termination."
+  value       = module.networking.server_agw_public_ip
+}
+
+output "server_lb_public_ip" {
+  description = "Public IP of the Azure Load Balancer for Velociraptor server traffic."
+  value       = module.networking.server_lb_public_ip
+}
+
 output "server_private_ip" {
   description = "Private IP of the Velociraptor server."
   value       = module.networking.server_private_ip
@@ -39,8 +49,18 @@ output "server_ssh_command" {
   value       = "ssh -i ${var.ssh_private_key_path} ${module.linux_vm.admin_username}@${module.networking.server_public_ip}"
 }
 
+output "server_fqdn" {
+  description = "Fully-qualified domain name of the Velociraptor server (if DNS enabled)."
+  value       = var.dns_zone_name != "" ? module.dns[0].server_fqdn : null
+}
+
 output "velociraptor_gui_url" {
-  description = "Velociraptor Admin GUI URL (accept the self-signed cert warning)."
+  description = "Velociraptor Admin GUI URL (use DNS or load balancer when enabled, otherwise server IP)."
+  value       = var.dns_zone_name != "" ? "https://${module.dns[0].server_fqdn}:${var.velociraptor_gui_port}" : (var.application_gateway_enabled ? "https://${module.networking.server_agw_public_ip}" : (var.load_balancer_enabled ? "https://${module.networking.server_lb_public_ip}:${var.velociraptor_gui_port}" : "https://${module.networking.server_public_ip}:${var.velociraptor_gui_port}"))
+}
+
+output "velociraptor_gui_url_by_ip" {
+  description = "Velociraptor Admin GUI URL using public IP (fallback if DNS unavailable)."
   value       = "https://${module.networking.server_public_ip}:${var.velociraptor_gui_port}"
 }
 
@@ -59,6 +79,11 @@ output "client_private_ip" {
 output "client_vm_name" {
   description = "Name of the Windows client VM."
   value       = module.windows_vm.vm_name
+}
+
+output "client_fqdn" {
+  description = "Fully-qualified domain name of the Velociraptor client (if DNS enabled)."
+  value       = var.dns_zone_name != "" && var.create_client_dns_record ? module.dns[0].client_fqdn : null
 }
 
 output "client_rdp_target" {
@@ -89,7 +114,7 @@ output "next_steps" {
     ansible-playbook deploy_client.yml
 
   STEP 2 — Open the Admin GUI (accept the self-signed cert):
-    https://${module.networking.server_public_ip}:${var.velociraptor_gui_port}
+    ${var.dns_zone_name != "" ? "https://${module.dns[0].server_fqdn}:${var.velociraptor_gui_port}" : (var.load_balancer_enabled ? "https://${module.networking.server_lb_public_ip}:${var.velociraptor_gui_port}" : "https://${module.networking.server_public_ip}:${var.velociraptor_gui_port}")}
 
   STEP 3 — SSH to server:
     ssh -i ${var.ssh_private_key_path} ${module.linux_vm.admin_username}@${module.networking.server_public_ip}

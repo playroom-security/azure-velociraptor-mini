@@ -39,3 +39,24 @@ client_vm_size         = "Standard_D2s_v3"
 client_disk_size_gb    = 128
 windows_admin_username = "azureadmin"
 windows_admin_password = "Str0ngP@ssw0rd!2024"   # ← Change this!
+
+# ── Azure DNS (Optional, for production) ──────────────────────────────────────
+# For production deployments, configure DNS records for your Velociraptor server.
+# Leave empty to skip DNS record creation (IP-based access only).
+#
+# Prerequisites:
+#   1. Create an Azure DNS zone in your subscription (or a shared one)
+#   2. Delegate your domain to Azure DNS (update domain registrar NS records)
+#   3. Fill in the values below
+#
+# dns_zone_name                = "example.com"      # Your DNS zone
+# dns_zone_resource_group_name = "rg-dns"           # RG containing the zone (can differ from Velociraptor RG)
+# server_dns_name              = "velo-server"      # Results in: velo-server.example.com
+# client_dns_name              = "velo-client"      # Results in: velo-client.example.com (optional)
+# create_client_dns_record     = false               # Usually false — clients connect to server FQDN
+# load_balancer_enabled         = true                # Enable Azure Standard Load Balancer for Velociraptor GUI and frontend traffic
+# application_gateway_enabled   = true                # Enable Azure Application Gateway for TLS termination
+# application_gateway_subnet_cidr = "10.10.2.0/24"   # Subnet CIDR for the App Gateway (must be inside VNet)
+# application_gateway_certificate_name = "velociraptor-server-cert"
+# application_gateway_certificate_pfx_base64 = "<BASE64_PFX>"
+# application_gateway_certificate_password   = "<PFX_PASSWORD>"

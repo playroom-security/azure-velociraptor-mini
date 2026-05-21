@@ -95,6 +95,18 @@ variable "server_disk_size_gb" {
   default     = 64
 }
 
+variable "management_vm_size" {
+  description = "Azure VM SKU for the management (Ansible controller) VM."
+  type        = string
+  default     = "Standard_B1s"
+}
+
+variable "management_disk_size_gb" {
+  description = "OS disk size (GB) for the management VM."
+  type        = number
+  default     = 30
+}
+
 variable "linux_admin_username" {
   description = "Admin username on the Linux server VM."
   type        = string
@@ -140,4 +152,94 @@ variable "windows_admin_password" {
   EOT
   type        = string
   sensitive   = true
+}
+
+# ── Azure DNS (Optional, for production) ─────────────────────────────────────
+
+variable "dns_zone_name" {
+  description = <<-EOT
+    Azure DNS zone name (e.g., 'example.com').
+    Leave empty to skip DNS record creation.
+    You must have already created this DNS zone in Azure.
+  EOT
+  type        = string
+  default     = ""
+}
+
+variable "dns_zone_resource_group_name" {
+  description = <<-EOT
+    Resource group containing the DNS zone (may differ from the Velociraptor RG
+    if DNS is centrally managed).
+    Defaults to the Velociraptor resource group.
+  EOT
+  type        = string
+  default     = ""
+}
+
+variable "server_dns_name" {
+  description = "DNS subdomain for the server (e.g., 'velo-server'). Full FQDN will be server_dns_name.dns_zone_name."
+  type        = string
+  default     = "velo-server"
+}
+
+variable "client_dns_name" {
+  description = "DNS subdomain for the client (e.g., 'velo-client'). Full FQDN will be client_dns_name.dns_zone_name."
+  type        = string
+  default     = "velo-client"
+}
+
+variable "create_client_dns_record" {
+  description = "Whether to create a DNS A record for the client VM."
+  type        = bool
+  default     = false
+}
+
+variable "load_balancer_enabled" {
+  description = "Whether to create an Azure Standard Load Balancer for Velociraptor GUI and frontend traffic."
+  type        = bool
+  default     = false
+}
+
+variable "application_gateway_enabled" {
+  description = "Whether to create an Azure Application Gateway for SSL/TLS termination and web traffic routing."
+  type        = bool
+  default     = false
+}
+
+variable "application_gateway_subnet_cidr" {
+  description = "CIDR range for the Application Gateway subnet. Must be inside the VNet address space."
+  type        = string
+  default     = "10.10.2.0/24"
+}
+
+variable "application_gateway_certificate_name" {
+  description = "Name of the SSL certificate uploaded to the Application Gateway."
+  type        = string
+  default     = "velociraptor-server-cert"
+}
+
+variable "application_gateway_certificate_pfx_base64" {
+  description = <<-EOT
+    Base64-encoded PFX certificate data used by Application Gateway for TLS termination.
+    If empty, Application Gateway will not be created.
+  EOT
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = !var.application_gateway_enabled || var.application_gateway_certificate_pfx_base64 != ""
+    error_message = "application_gateway_certificate_pfx_base64 must be set when application_gateway_enabled is true."
+  }
+}
+
+variable "application_gateway_certificate_password" {
+  description = "Password for the base64-encoded PFX certificate used by Application Gateway."
+  type        = string
+  sensitive   = true
+  default     = ""
+
+  validation {
+    condition     = !var.application_gateway_enabled || var.application_gateway_certificate_password != ""
+    error_message = "application_gateway_certificate_password must be set when application_gateway_enabled is true."
+  }
 }

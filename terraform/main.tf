@@ -104,6 +104,13 @@ module "networking" {
 
   velociraptor_frontend_port = var.velociraptor_frontend_port
   velociraptor_gui_port      = var.velociraptor_gui_port
+
+  load_balancer_enabled                      = var.load_balancer_enabled
+  application_gateway_enabled                = var.application_gateway_enabled
+  application_gateway_subnet_cidr            = var.application_gateway_subnet_cidr
+  application_gateway_certificate_name       = var.application_gateway_certificate_name
+  application_gateway_certificate_pfx_base64 = var.application_gateway_certificate_pfx_base64
+  application_gateway_certificate_password   = var.application_gateway_certificate_password
 }
 
 ################################################################################
@@ -124,6 +131,28 @@ module "linux_vm" {
 
   vm_size             = var.server_vm_size
   os_disk_size_gb     = var.server_disk_size_gb
+  admin_username      = var.linux_admin_username
+  ssh_public_key_path = var.ssh_public_key_path
+}
+
+################################################################################
+# Module: management_vm
+# Owns: Small Ubuntu VM used as the internal Ansible controller (no public IP)
+################################################################################
+
+module "management_vm" {
+  source = "./modules/linux_vm"
+
+  prefix              = local.prefix
+  location            = module.resource_group.location
+  resource_group_name = module.resource_group.name
+  tags                = local.common_tags
+
+  # NIC comes from the networking module
+  nic_id = module.networking.management_nic_id
+
+  vm_size             = var.management_vm_size
+  os_disk_size_gb     = var.management_disk_size_gb
   admin_username      = var.linux_admin_username
   ssh_public_key_path = var.ssh_public_key_path
 }
@@ -151,6 +180,26 @@ module "windows_vm" {
 }
 
 ################################################################################
+# Module: dns
+# Owns: Azure DNS Zone A records for server and client (optional, for production)
+# Skipped if var.dns_zone_name is empty.
+################################################################################
+
+module "dns" {
+  count  = var.dns_zone_name != "" ? 1 : 0
+  source = "./modules/dns"
+
+  dns_zone_name                = var.dns_zone_name
+  dns_zone_resource_group_name = var.dns_zone_resource_group_name != "" ? var.dns_zone_resource_group_name : module.resource_group.name
+  server_public_ip             = var.application_gateway_enabled ? module.networking.server_agw_public_ip : (var.load_balancer_enabled ? module.networking.server_lb_public_ip : module.networking.server_public_ip)
+  client_public_ip             = module.networking.client_public_ip
+  server_dns_name              = var.server_dns_name
+  client_dns_name              = var.client_dns_name
+  create_client_dns_record     = var.create_client_dns_record
+  tags                         = local.common_tags
+}
+
+################################################################################
 # Ansible Inventory — written to disk after every apply
 #
 # The inventory.tftpl template is rendered using outputs from the networking
@@ -163,16 +212,22 @@ resource "local_file" "ansible_inventory" {
   file_permission = "0600"
 
   content = templatefile("${path.module}/templates/inventory.tftpl", {
-    server_public_ip       = module.networking.server_public_ip
-    client_public_ip       = module.networking.client_public_ip
-    linux_admin_username   = module.linux_vm.admin_username
-    ssh_private_key_path   = var.ssh_private_key_path
-    windows_admin_username = module.windows_vm.admin_username
-    windows_admin_password = var.windows_admin_password
+    server_public_ip          = module.networking.server_public_ip
+    server_private_ip         = module.networking.server_private_ip
+    client_public_ip          = module.networking.client_public_ip
+    server_fqdn               = var.dns_zone_name != "" ? module.dns[0].server_fqdn : null
+    client_fqdn               = var.dns_zone_name != "" && var.create_client_dns_record ? module.dns[0].client_fqdn : null
+    linux_admin_username      = module.linux_vm.admin_username
+    management_admin_username = module.management_vm.admin_username
+    management_private_ip     = module.networking.management_private_ip
+    ssh_private_key_path      = var.ssh_private_key_path
+    windows_admin_username    = module.windows_vm.admin_username
+    windows_admin_password    = var.windows_admin_password
   })
 
   depends_on = [
     module.linux_vm,
+    module.management_vm,
     module.windows_vm,
   ]
 }

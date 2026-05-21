@@ -30,20 +30,35 @@ software configuration.
 
 > **Why Linux for the server?**
 > Per the [official Velociraptor docs](https://docs.velociraptor.app/docs/deployment/quickstart/),
-> the server component is *only fully supported on Linux* due to performance
+> the server component is _only fully supported on Linux_ due to performance
 > characteristics. The Windows VM in this deployment runs the **client** agent.
+
+---
+
+## Production Readiness
+
+This deployment supports **production-scale** deployments. To make it production-ready at scale, see [DNS_SETUP_GUIDE.md](DNS_SETUP_GUIDE.md) for:
+
+- ✅ **Azure DNS integration** — Deploy with FQDNs instead of raw IPs
+- ✅ **SSL/TLS certificate preparation** — Foundation for trusted HTTPS
+- ✅ **DNS-based client discovery** — Clients resolve server via hostname
+- ✅ **Scale-ready architecture** — Prepares for load balancing and multi-server setups
+- ✅ **Application Gateway support** — TLS termination and HTTP routing to the Velociraptor server
+
+**TL;DR for production:** Set `dns_zone_name` in `terraform.tfvars` and follow the DNS guide. Use `load_balancer_enabled = true` when you want GUI/front-end traffic to terminate on an Azure Load Balancer IP instead of the server public IP.
+If you need TLS termination for your Velociraptor GUI, set `application_gateway_enabled = true` and provide a PFX certificate.
 
 ---
 
 ## Prerequisites
 
-| Tool | Version | Purpose |
-|------|---------|---------|
-| Terraform | ≥ 1.5 | Azure infrastructure |
-| Azure CLI | ≥ 2.50 | Authentication |
-| Ansible | ≥ 2.14 | Configuration management |
-| Python | ≥ 3.9 | Ansible runtime |
-| SSH key pair | — | Linux VM access |
+| Tool         | Version | Purpose                  |
+| ------------ | ------- | ------------------------ |
+| Terraform    | ≥ 1.5   | Azure infrastructure     |
+| Azure CLI    | ≥ 2.50  | Authentication           |
+| Ansible      | ≥ 2.14  | Configuration management |
+| Python       | ≥ 3.9   | Ansible runtime          |
+| SSH key pair | —       | Linux VM access          |
 
 ### Install Ansible collections
 
@@ -142,6 +157,7 @@ ansible-playbook deploy_server.yml
 ```
 
 This will:
+
 - Download the Velociraptor binary from GitHub
 - Generate the server configuration (with your server's public IP embedded)
 - Build and install a Debian package (registers a `systemd` service)
@@ -157,6 +173,7 @@ ansible-playbook deploy_client.yml
 ```
 
 This will:
+
 - Upload the client config to the Windows VM
 - Download the Velociraptor Windows binary from GitHub
 - Register it as a Windows service
